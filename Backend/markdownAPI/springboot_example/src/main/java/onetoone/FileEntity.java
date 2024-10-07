@@ -24,4 +24,8 @@ public class FileEntity {
         this.userID = userID;
     }
 
+    public Long getId(){
+        return userID;
+    }
+
 }
