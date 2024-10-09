@@ -44,6 +44,14 @@ public class ChangePasswordActivity extends AppCompatActivity {
         n_password = findViewById(R.id.new_password_edt);
         msgResponse = findViewById(R.id.err_msg);
 
+        Intent intent = getIntent();
+        if (intent != null) {
+            String emailIntent = intent.getStringExtra("EMAIL");
+            Log.d("Email", intent.getStringExtra("EMAIL"));
+            email.setText(emailIntent);
+
+        }
+
         backToMain = findViewById(R.id.back2main);
         backToMain.setOnClickListener(new View.OnClickListener() {
             @Override
