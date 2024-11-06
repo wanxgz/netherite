@@ -1,4 +1,4 @@
-package com.cs309.websocket3.chat;
+package onetoone.ChatWebSocket;
 
 import java.io.IOException;
 import java.util.Hashtable;
@@ -13,14 +13,27 @@ import jakarta.websocket.Session;
 import jakarta.websocket.server.PathParam;
 import jakarta.websocket.server.ServerEndpoint;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+//import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
+import org.json.JSONObject;
+import org.json.JSONArray;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Controller;
+import java.util.Date;
 
-@Controller      // this is needed for this to be an endpoint to springboot
-@ServerEndpoint(value = "/chat/{username}")  // this is Websocket url
+     // this is needed for this to be an endpoint to springboot
+@ServerEndpoint("/chat/{username}")  // this is Websocket url
 @Component //make sures tht spring will scan this class
 public class ChatSocket {
 
@@ -69,7 +82,7 @@ public class ChatSocket {
 		//about the application's flow or state.
 		logger.info("Entered into Open");
 
-    // store connecting user information
+    	//store connecting user information
 		sessionUsernameMap.put(session, username);
 		usernameSessionMap.put(username, session);
 
@@ -96,34 +109,21 @@ public class ChatSocket {
 		logger.info("Entered into Message: Got Message:" + message);
 		String username = sessionUsernameMap.get(session);
 
-		// Check if message is a username change command
-		if (message.startsWith("!changeusername ")) {
-			String newUsername = message.split(" ")[1];
-			changeUsername(session, username, newUsername);
-			return;
-		}
-
-    // Direct message to a user using the format "@username <message>"
-		//message.startsWith("@")
-		//This method checks if the message string begins with the character "@".
-		//If it does, it indicates that the sender is trying to send a direct message to another user.
-		//message.split(" "): This method splits the message into an array of strings using a space (" ") as the delimiter. For example, if the message is "@john Hello!", it would be split into an array: ["@john", "Hello!"].
-		//[0]: This accesses the first element of the resulting array, which is expected to be the username (e.g., "@john").
-		//substring(1): This method returns a substring of the username starting from index 1, effectively removing the "@" character. For example, substring(1) on "@john" would return "john".
-		if (message.startsWith("@")) {
-			String destUsername = message.split(" ")[0].substring(1); 
-
-      // send the message to the sender and receiver
-			sendMessageToPArticularUser(destUsername, "[DM] " + username + ": " + message);
-			sendMessageToPArticularUser(username, "[DM] " + username + ": " + message);
-
-		} 
-    else { // broadcast
+		// Check if the message is directed to the AI
+		if (message.startsWith("/AI: ")) {
+			String prompt = message.substring(4); // Remove "AI: " from the message
+			String aiResponse = getAIResponse(prompt); // Method to call the AI service
+			broadcast("AI: " + aiResponse); // Send AI response to all users
+		} else if (message.startsWith("@")) { // Direct message logic
+			String destUsername = message.split(" ")[0].substring(1);
+			if (usernameSessionMap.containsKey(destUsername)) {
+				sendMessageToPArticularUser(destUsername, "[DM] " + username + ": " + message);
+			}
+		} else { // Broadcast message
 			broadcast(username + ": " + message);
 		}
-
 		// Saving chat history to repository
-		msgRepo.save(new Message(username, message));
+		msgRepo.save(new Message(username, message, new Date()));
 	}
 
 	//Triggered when a user disconnects from the WebSocket.
@@ -224,28 +224,60 @@ public class ChatSocket {
 		StringBuilder sb = new StringBuilder();
 		if(messages != null && messages.size() != 0) {
 			for (Message message : messages) {
-				sb.append(message.getUserName() + ": " + message.getContent() + "\n");
+				sb.append(message.getSender() + ": " + message.getContent() + "\n");
 			}
 		}
 		return sb.toString();
 	}
 
-	//helper method
-	private void changeUsername(Session session, String oldUsername, String newUsername) throws IOException {
-		// Check if the new username is already taken
-		if (usernameSessionMap.containsKey(newUsername)) {
-			sendMessageToPArticularUser(oldUsername, "Username '" + newUsername + "' is already taken. Please choose another one.");
-			return;
+	// Method to interact with the AI service
+	private String getAIResponse(String prompt) {
+		String openaiApiUrl = "https://api.openai.com/v1/chat/completions"; // Endpoint for chat-based models
+		String apiKey = "REMOVED_API_KEY"; // Replace with your OpenAI API key
+
+		// Initialize RestTemplate
+		RestTemplate restTemplate = new RestTemplate();
+
+		// Set up headers
+		HttpHeaders headers = new HttpHeaders();
+		headers.set("Authorization", "Bearer " + apiKey);
+		headers.set("Content-Type", "application/json");
+
+		// Create the request body
+		JSONObject requestBody = new JSONObject();
+		requestBody.put("model", "gpt-3.5-turbo-0125"); // Using GPT-3.5 Turbo model
+		requestBody.put("messages", new JSONArray()
+				.put(new JSONObject().put("role", "system").put("content", "You are a helpful assistant."))
+				.put(new JSONObject().put("role", "user").put("content", prompt))
+		);
+
+		requestBody.put("max_tokens", 50); // Set max tokens for the response
+		requestBody.put("temperature", 0.7); // Adjust creativity level
+
+		// Create an HTTP entity with headers and body
+		HttpEntity<String> entity = new HttpEntity<>(requestBody.toString(), headers);
+
+		// Make the POST request
+		try {
+			ResponseEntity<String> response = restTemplate.exchange(
+					openaiApiUrl,
+					HttpMethod.POST,
+					entity,
+					String.class
+			);
+
+			// Extract the response body
+			JSONObject responseBody = new JSONObject(response.getBody());
+			String generatedText = responseBody.getJSONArray("choices")
+					.getJSONObject(0)
+					.getJSONObject("message")
+					.getString("content");
+
+			return generatedText.trim(); // Return the trimmed response text
+
+		} catch (Exception e) {
+			e.printStackTrace();
+			return "Error calling OpenAI API: " + e.getMessage();
 		}
-
-		// Update the username in the mappings
-		sessionUsernameMap.put(session, newUsername);
-		usernameSessionMap.remove(oldUsername);
-		usernameSessionMap.put(newUsername, session);
-
-		// Notify all users about the username change
-		String message = oldUsername + " changed their username to " + newUsername;
-		broadcast(message);
 	}
-
 } // end of Class
