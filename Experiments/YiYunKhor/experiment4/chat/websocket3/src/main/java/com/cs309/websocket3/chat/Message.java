@@ -1,4 +1,4 @@
-package com.cs309.websocket3.chat;
+package onetoone.ChatWebSocket;
 
 import java.util.Date;
 
@@ -23,7 +23,7 @@ public class Message {
     private Long id;
 
     @Column
-    private String userName;
+    private String sender;
 
     @Lob
     private String content;
@@ -31,14 +31,14 @@ public class Message {
     @Temporal(TemporalType.TIMESTAMP)
     @Column(name = "sent")
     private Date sent = new Date();
-	
-	
-	public Message() {};
-	
-	public Message(String userName, String content) {
-		this.userName = userName;
-		this.content = content;
-	}
+
+    public Message() {}
+
+    public Message(String sender, String content, Date sent) {
+        this.sender = sender;
+        this.content = content;
+        this.sent = sent;
+    }
 
     public Long getId() {
         return id;
@@ -48,12 +48,12 @@ public class Message {
         this.id = id;
     }
 
-    public String getUserName() {
-        return userName;
+    public String getSender() {
+        return sender;
     }
 
-    public void setUserName(String userName) {
-        this.userName = userName;
+    public void setSender(String sender) {
+        this.sender = sender;
     }
 
     public String getContent() {
@@ -72,5 +72,4 @@ public class Message {
         this.sent = sent;
     }
 
-    
 }
