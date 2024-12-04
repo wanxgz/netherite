@@ -15,7 +15,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class AutoIndex {
 
     private static final String API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=REMOVED_API_KEY";
-    //private static final String API_KEY = "REMOVED_API_KEY"; // Replace with your actual API key
 
 
     @PostMapping("/auto")
